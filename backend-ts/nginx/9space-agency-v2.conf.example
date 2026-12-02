@@ -67,8 +67,8 @@ server {
         proxy_read_timeout 3600s;
     }
 
-    # 5. REST API V2 (Auth Bridge, Projects Board, Lexorank Ordering, DAG Dependencies)
-    location ~ ^/api/v2/(auth|projects|tasks)(/|$) {
+    # 5. REST API V2 (Auth Bridge, Projects Board, Lexorank Ordering, DAG Dependencies, Plans, Spaces)
+    location ~ ^/api/v2/(auth|projects|tasks|plans|spaces|public)(/|$) {
         proxy_pass http://ninespace_ts_api;
         proxy_http_version 1.1;
         proxy_set_header Host $host;
@@ -77,8 +77,8 @@ server {
         proxy_set_header X-Forwarded-Proto $scheme;
     }
 
-    # 6. Giao diện Next.js Work Graph V2 (/work, /login, /_next) -> (:3000)
-    location ~ ^/(work|login|_next)(/|$) {
+    # 6. Giao diện Next.js Work Graph V2 (/work, /plans, /spaces, /login, /_next) -> (:3000)
+    location ~ ^/(work|plans|spaces|login|_next)(/|$) {
         proxy_pass http://ninespace_next_web;
         proxy_http_version 1.1;
         proxy_set_header Upgrade $http_upgrade;

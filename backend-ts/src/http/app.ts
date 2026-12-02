@@ -10,14 +10,18 @@ import { CyclicDependencyError, DomainError } from '../common/errors.js';
 import { PgTransactionRunner } from '../db/pool.js';
 import { DependencyGraphService } from '../dependencies/dependency-graph.service.js';
 import { OrderingService } from '../ordering/ordering.service.js';
+import { PlanService } from '../plans/plan.service.js';
 import {
   OutboxDispatcherService,
   type OutboxDispatcherOptions,
 } from '../outbox/outbox-dispatcher.service.js';
 import { RealtimeHub } from '../realtime/realtime-hub.js';
+import { SpaceService } from '../spaces/space.service.js';
 import { createRequireAuth } from './plugins/auth.plugin.js';
 import { registerAuthRoutes } from './routes/auth.routes.js';
+import { registerPlanRoutes } from './routes/plan.routes.js';
 import { registerRealtimeRoutes } from './routes/realtime.routes.js';
+import { registerSpaceRoutes } from './routes/space.routes.js';
 import { registerWorkGraphRoutes } from './routes/work-graph.routes.js';
 
 export interface BuildHttpAppOptions {
@@ -44,6 +48,8 @@ export async function buildHttpApp(options: BuildHttpAppOptions): Promise<Fastif
   const rbac = new RbacService(options.pool);
   const requireAuth = createRequireAuth(authService, options.authConfig);
   const realtimeHub = new RealtimeHub();
+  const planService = new PlanService(options.pool, txRunner, rbac, orderingService);
+  const spaceService = new SpaceService(options.pool, txRunner, rbac);
 
   const outboxDispatcher = options.enableOutboxWorker
     ? new OutboxDispatcherService({
@@ -133,6 +139,16 @@ export async function buildHttpApp(options: BuildHttpAppOptions): Promise<Fastif
     rbac,
     orderingService,
     dependencyService,
+    requireAuth,
+  });
+
+  registerPlanRoutes(app, {
+    planService,
+    requireAuth,
+  });
+
+  registerSpaceRoutes(app, {
+    spaceService,
     requireAuth,
   });
 

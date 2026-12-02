@@ -27,7 +27,7 @@ export async function resetSchemaAndSeed(pool: Pool): Promise<{
   const schemaSql = await readFile(SCHEMA_PATH, 'utf8');
   await pool.query(schemaSql);
   await pool.query(
-    `TRUNCATE TABLE outbox_events, auth_sessions, task_dependencies, project_tasks, project_members, model_has_roles, roles, tasks, sections, projects, users, workspaces RESTART IDENTITY CASCADE`,
+    `TRUNCATE TABLE space_edges, space_nodes, spaces, plan_tasks, plans, outbox_events, auth_sessions, task_dependencies, project_tasks, project_members, model_has_roles, roles, tasks, sections, projects, users, workspaces RESTART IDENTITY CASCADE`,
   );
 
   const wsRes = await pool.query<{ id: string }>(

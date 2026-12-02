@@ -196,3 +196,72 @@ CREATE TRIGGER trg_outbox_events_notify
     AFTER INSERT ON outbox_events
     FOR EACH ROW
     EXECUTE FUNCTION notify_workgraph_outbox();
+
+-- 7. Wave 1A: Plans & Spaces
+CREATE TABLE IF NOT EXISTS plans (
+    id          BIGSERIAL PRIMARY KEY,
+    title       VARCHAR(255) NOT NULL,
+    description TEXT NULL,
+    color       VARCHAR(20) NOT NULL DEFAULT '#6366f1',
+    share_token VARCHAR(64) NULL UNIQUE,
+    creator_id  BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS plan_tasks (
+    id           BIGSERIAL PRIMARY KEY,
+    plan_id      BIGINT NOT NULL REFERENCES plans(id) ON DELETE CASCADE,
+    title        VARCHAR(255) NOT NULL,
+    description  TEXT NULL,
+    assignee_id  BIGINT NULL REFERENCES users(id) ON DELETE SET NULL,
+    project_id   BIGINT NULL REFERENCES projects(id) ON DELETE SET NULL,
+    task_type_id BIGINT NULL,
+    priority     VARCHAR(20) NOT NULL DEFAULT 'Medium',
+    start_date   DATE NULL,
+    due_date     DATE NULL,
+    status       VARCHAR(20) NOT NULL DEFAULT 'draft' CHECK (status IN ('draft', 'approved')),
+    task_id      BIGINT NULL REFERENCES tasks(id) ON DELETE SET NULL,
+    order_index  INTEGER NOT NULL DEFAULT 0,
+    created_at   TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at   TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_plan_tasks_plan_order
+    ON plan_tasks (plan_id, order_index ASC, id ASC);
+
+CREATE TABLE IF NOT EXISTS spaces (
+    id          BIGSERIAL PRIMARY KEY,
+    user_id     BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    name        VARCHAR(255) NOT NULL,
+    description TEXT NULL,
+    is_public   BOOLEAN NOT NULL DEFAULT FALSE,
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS space_nodes (
+    id         BIGSERIAL PRIMARY KEY,
+    space_id   BIGINT NOT NULL REFERENCES spaces(id) ON DELETE CASCADE,
+    node_id    VARCHAR(255) NOT NULL,
+    type       VARCHAR(255) NOT NULL,
+    position_x NUMERIC(10, 2) NOT NULL DEFAULT 0.00,
+    position_y NUMERIC(10, 2) NOT NULL DEFAULT 0.00,
+    data       JSONB NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    UNIQUE (space_id, node_id)
+);
+
+CREATE TABLE IF NOT EXISTS space_edges (
+    id             BIGSERIAL PRIMARY KEY,
+    space_id       BIGINT NOT NULL REFERENCES spaces(id) ON DELETE CASCADE,
+    edge_id        VARCHAR(255) NOT NULL,
+    source_node_id VARCHAR(255) NOT NULL,
+    target_node_id VARCHAR(255) NOT NULL,
+    source_handle  VARCHAR(255) NULL,
+    target_handle  VARCHAR(255) NULL,
+    created_at     TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at     TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    UNIQUE (space_id, edge_id)
+);

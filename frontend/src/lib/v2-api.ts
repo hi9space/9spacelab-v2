@@ -344,3 +344,193 @@ export async function deleteTaskV2(
     method: 'DELETE',
   });
 }
+
+// ── Plans (Wave 1A) ──────────────────────────────────────────────────────────
+
+export interface PlanSummary {
+  id: string;
+  title: string;
+  description: string | null;
+  color: string;
+  share_token: string | null;
+  creator_id: string;
+  creator_name: string;
+  task_count: number;
+  approved_count: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface PlanTaskItem {
+  id: string;
+  plan_id: string;
+  title: string;
+  description: string | null;
+  assignee_id: string | null;
+  assignee_name: string | null;
+  project_id: string | null;
+  project_name: string | null;
+  priority: string;
+  start_date: string | null;
+  due_date: string | null;
+  status: 'draft' | 'approved';
+  task_id: string | null;
+  order_index: number;
+}
+
+export async function listPlansV2(): Promise<{ plans: PlanSummary[] }> {
+  return apiRequest('/api/v2/plans');
+}
+
+export async function createPlanV2(input: {
+  title: string;
+  description?: string | null;
+  color?: string;
+}): Promise<PlanSummary> {
+  return apiRequest('/api/v2/plans', {
+    method: 'POST',
+    body: JSON.stringify(input),
+  });
+}
+
+export async function getPlanDetailV2(
+  planId: string,
+): Promise<{ plan: PlanSummary; items: PlanTaskItem[] }> {
+  return apiRequest(`/api/v2/plans/${planId}`);
+}
+
+export async function generatePlanShareV2(planId: string): Promise<{ shareToken: string }> {
+  return apiRequest(`/api/v2/plans/${planId}/share`, { method: 'POST' });
+}
+
+export async function addPlanTaskV2(
+  planId: string,
+  input: {
+    title: string;
+    description?: string | null;
+    projectId?: string | null;
+    priority?: 'Low' | 'Medium' | 'High' | 'Urgent';
+    startDate?: string | null;
+    dueDate?: string | null;
+  },
+): Promise<PlanTaskItem> {
+  return apiRequest(`/api/v2/plans/${planId}/tasks`, {
+    method: 'POST',
+    body: JSON.stringify(input),
+  });
+}
+
+export async function deletePlanTaskV2(
+  planId: string,
+  planTaskId: string,
+): Promise<{ deleted: boolean }> {
+  return apiRequest(`/api/v2/plans/${planId}/tasks/${planTaskId}`, {
+    method: 'DELETE',
+  });
+}
+
+export async function approvePlanTaskV2(
+  planId: string,
+  planTaskId: string,
+  input?: { projectId?: string; sectionId?: string },
+): Promise<{
+  planTaskId: string;
+  taskId: string;
+  projectId: string;
+  sectionId: string;
+  rank: string;
+}> {
+  return apiRequest(`/api/v2/plans/${planId}/tasks/${planTaskId}/approve`, {
+    method: 'POST',
+    body: JSON.stringify(input ?? {}),
+  });
+}
+
+// ── Spaces (Wave 1A) ─────────────────────────────────────────────────────────
+
+export interface SpaceSummary {
+  id: string;
+  user_id: string;
+  name: string;
+  description: string | null;
+  is_public: boolean;
+  node_count: number;
+  edge_count: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface SpaceNodeItem {
+  id: string;
+  node_id: string;
+  type: string;
+  position_x: number;
+  position_y: number;
+  data: Record<string, unknown> | null;
+}
+
+export interface SpaceEdgeItem {
+  id: string;
+  edge_id: string;
+  source_node_id: string;
+  target_node_id: string;
+  source_handle: string | null;
+  target_handle: string | null;
+}
+
+export async function listSpacesV2(): Promise<{ spaces: SpaceSummary[] }> {
+  return apiRequest('/api/v2/spaces');
+}
+
+export async function createSpaceV2(input: {
+  name: string;
+  description?: string | null;
+  isPublic?: boolean;
+}): Promise<SpaceSummary> {
+  return apiRequest('/api/v2/spaces', {
+    method: 'POST',
+    body: JSON.stringify(input),
+  });
+}
+
+export async function getSpaceDetailV2(spaceId: string): Promise<{
+  space: SpaceSummary;
+  nodes: SpaceNodeItem[];
+  edges: SpaceEdgeItem[];
+}> {
+  return apiRequest(`/api/v2/spaces/${spaceId}`);
+}
+
+export async function saveSpaceGraphV2(
+  spaceId: string,
+  input: {
+    nodes: Array<{
+      nodeId: string;
+      type: string;
+      positionX: number;
+      positionY: number;
+      data?: Record<string, unknown> | null;
+    }>;
+    edges: Array<{
+      edgeId: string;
+      sourceNodeId: string;
+      targetNodeId: string;
+    }>;
+  },
+): Promise<{ nodeCount: number; edgeCount: number }> {
+  return apiRequest(`/api/v2/spaces/${spaceId}/graph`, {
+    method: 'PUT',
+    body: JSON.stringify(input),
+  });
+}
+
+export async function validateSpaceDagV2(spaceId: string): Promise<{
+  valid: boolean;
+  hasCycle: boolean;
+  topologicalOrder: string[];
+  cycleNodeIds: string[];
+}> {
+  return apiRequest(`/api/v2/spaces/${spaceId}/validate-dag`, {
+    method: 'POST',
+  });
+}

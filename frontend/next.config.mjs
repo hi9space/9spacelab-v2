@@ -21,6 +21,26 @@ const nextConfig = {
         destination: `${backendTsUrl}/api/v2/tasks/:path*`,
       },
       {
+        source: '/api/v2/plans',
+        destination: `${backendTsUrl}/api/v2/plans`,
+      },
+      {
+        source: '/api/v2/plans/:path*',
+        destination: `${backendTsUrl}/api/v2/plans/:path*`,
+      },
+      {
+        source: '/api/v2/spaces',
+        destination: `${backendTsUrl}/api/v2/spaces`,
+      },
+      {
+        source: '/api/v2/spaces/:path*',
+        destination: `${backendTsUrl}/api/v2/spaces/:path*`,
+      },
+      {
+        source: '/api/v2/public/:path*',
+        destination: `${backendTsUrl}/api/v2/public/:path*`,
+      },
+      {
         source: '/api/v2/events/:path*',
         destination: `${backendTsUrl}/api/v2/events/:path*`,
       },

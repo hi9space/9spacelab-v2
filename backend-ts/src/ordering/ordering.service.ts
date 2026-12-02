@@ -31,7 +31,9 @@ export interface CreateTaskInProjectInput {
   projectId: string | number;
   sectionId?: string | number | null;
   title: string;
+  description?: string | null;
   priority?: string;
+  assigneeId?: string | number | null;
   startAt?: string | null;
   dueAt?: string | null;
   actorId: string | number;
@@ -403,11 +405,28 @@ export class OrderingService {
    * tự động sinh Lexorank cuối cột và ghi sự kiện `task.created` vào Outbox.
    */
   async createTaskInProject(input: CreateTaskInProjectInput): Promise<CreateTaskInProjectResult> {
+    return this.txRunner.withTransaction((tx) => this.createTaskInProjectWithTx(tx, input));
+  }
+
+  /**
+   * Phiên bản `createTaskInProject` chạy trong transaction có sẵn (dùng cho PlanTask approve ACID).
+   */
+  async createTaskInProjectWithTx(
+    tx: DbClient,
+    input: CreateTaskInProjectInput,
+  ): Promise<CreateTaskInProjectResult> {
     const workspaceId = String(input.workspaceId);
     const projectId = String(input.projectId);
     const actorId = String(input.actorId);
     const title = input.title.trim();
+    const description = input.description ?? null;
     const priority = input.priority ?? 'Medium';
+    const assigneeId =
+      input.assigneeId !== undefined
+        ? input.assigneeId !== null
+          ? String(input.assigneeId)
+          : null
+        : actorId;
     const startAt = input.startAt ?? null;
     const dueAt = input.dueAt ?? null;
 
@@ -415,31 +434,44 @@ export class OrderingService {
       throw new ValidationError('Tiêu đề task không được để trống.');
     }
 
-    return this.txRunner.withTransaction(async (tx) => {
-      const secRes = input.sectionId
-        ? await tx.query<{ id: string; name: string }>(
-            `SELECT id::text AS id, name
-             FROM sections
-             WHERE id = $1 AND project_id = $2 AND workspace_id = $3
-             FOR UPDATE`,
-            [String(input.sectionId), projectId, workspaceId],
-          )
-        : await tx.query<{ id: string; name: string }>(
-            `SELECT id::text AS id, name
-             FROM sections
-             WHERE project_id = $1 AND workspace_id = $2
-             ORDER BY rank COLLATE "C" ASC, id ASC
-             LIMIT 1
-             FOR UPDATE`,
-            [projectId, workspaceId],
-          );
+    const secRes = input.sectionId
+      ? await tx.query<{ id: string; name: string }>(
+          `SELECT id::text AS id, name
+           FROM sections
+           WHERE id = $1 AND project_id = $2 AND workspace_id = $3
+           FOR UPDATE`,
+          [String(input.sectionId), projectId, workspaceId],
+        )
+      : await tx.query<{ id: string; name: string }>(
+          `SELECT id::text AS id, name
+           FROM sections
+           WHERE project_id = $1 AND workspace_id = $2
+           ORDER BY rank COLLATE "C" ASC, id ASC
+           LIMIT 1
+           FOR UPDATE`,
+          [projectId, workspaceId],
+        );
 
-      const section = secRes.rows[0];
-      if (!section) {
-        throw new NotFoundError(`Section not found in project ${projectId}.`);
-      }
+    const section = secRes.rows[0];
+    if (!section) {
+      throw new NotFoundError(`Section not found in project ${projectId}.`);
+    }
 
-      const lastRes = await tx.query<{ rank: string }>(
+    const lastRes = await tx.query<{ rank: string }>(
+      `SELECT rank
+       FROM project_tasks
+       WHERE workspace_id = $1 AND project_id = $2 AND section_id = $3
+       ORDER BY rank COLLATE "C" DESC, id DESC
+       LIMIT 1`,
+      [workspaceId, projectId, section.id],
+    );
+
+    let lastRank = lastRes.rows[0]?.rank ?? null;
+    let rank = generateRankBetween(lastRank, null);
+
+    if (rank.length > MAX_RANK_LENGTH) {
+      await this.rebalanceSectionRanks(tx, projectId, section.id);
+      const refreshed = await tx.query<{ rank: string }>(
         `SELECT rank
          FROM project_tasks
          WHERE workspace_id = $1 AND project_id = $2 AND section_id = $3
@@ -447,75 +479,60 @@ export class OrderingService {
          LIMIT 1`,
         [workspaceId, projectId, section.id],
       );
+      lastRank = refreshed.rows[0]?.rank ?? null;
+      rank = generateRankBetween(lastRank, null);
+    }
 
-      let lastRank = lastRes.rows[0]?.rank ?? null;
-      let rank = generateRankBetween(lastRank, null);
+    const taskRes = await tx.query<{
+      id: string;
+      start_at: Date | null;
+      due_at: Date | null;
+    }>(
+      `INSERT INTO tasks (
+         workspace_id, title, description, status, priority, project_id, primary_project_id,
+         creator_id, assignee_id, start_at, due_at, created_at, updated_at
+       )
+       VALUES ($1, $2, $3, $4, $5, $6, $6, $7, $8, $9, $10, NOW(), NOW())
+       RETURNING id::text AS id, start_at, due_at`,
+      [workspaceId, title, description, section.name, priority, projectId, actorId, assigneeId, startAt, dueAt],
+    );
+    const created = taskRes.rows[0]!;
 
-      if (rank.length > MAX_RANK_LENGTH) {
-        await this.rebalanceSectionRanks(tx, projectId, section.id);
-        const refreshed = await tx.query<{ rank: string }>(
-          `SELECT rank
-           FROM project_tasks
-           WHERE workspace_id = $1 AND project_id = $2 AND section_id = $3
-           ORDER BY rank COLLATE "C" DESC, id DESC
-           LIMIT 1`,
-          [workspaceId, projectId, section.id],
-        );
-        lastRank = refreshed.rows[0]?.rank ?? null;
-        rank = generateRankBetween(lastRank, null);
-      }
+    await tx.query(
+      `INSERT INTO project_tasks (
+         workspace_id, project_id, section_id, task_id, rank, is_primary, created_at, updated_at
+       )
+       VALUES ($1, $2, $3, $4, $5, TRUE, NOW(), NOW())`,
+      [workspaceId, projectId, section.id, created.id, rank],
+    );
 
-      const taskRes = await tx.query<{
-        id: string;
-        start_at: Date | null;
-        due_at: Date | null;
-      }>(
-        `INSERT INTO tasks (
-           workspace_id, title, status, priority, project_id, primary_project_id,
-           creator_id, assignee_id, start_at, due_at, created_at, updated_at
-         )
-         VALUES ($1, $2, $3, $4, $5, $5, $6, $6, $7, $8, NOW(), NOW())
-         RETURNING id::text AS id, start_at, due_at`,
-        [workspaceId, title, section.name, priority, projectId, actorId, startAt, dueAt],
-      );
-      const created = taskRes.rows[0]!;
-
-      await tx.query(
-        `INSERT INTO project_tasks (
-           workspace_id, project_id, section_id, task_id, rank, is_primary, created_at, updated_at
-         )
-         VALUES ($1, $2, $3, $4, $5, TRUE, NOW(), NOW())`,
-        [workspaceId, projectId, section.id, created.id, rank],
-      );
-
-      await appendOutboxEvent(tx, {
+    await appendOutboxEvent(tx, {
+      workspaceId,
+      aggregateType: 'task',
+      aggregateId: created.id,
+      eventType: 'task.created',
+      actorId,
+      payload: {
         workspaceId,
-        aggregateType: 'task',
-        aggregateId: created.id,
-        eventType: 'task.created',
-        actorId,
-        payload: {
-          workspaceId,
-          projectId,
-          sectionId: section.id,
-          taskId: created.id,
-          title,
-          rank,
-        },
-      });
-
-      return {
         projectId,
         sectionId: section.id,
         taskId: created.id,
         title,
-        status: section.name,
-        priority,
         rank,
-        startAt: created.start_at?.toISOString() ?? null,
-        dueAt: created.due_at?.toISOString() ?? null,
-      };
+      },
     });
+
+    return {
+      projectId,
+      sectionId: section.id,
+      taskId: created.id,
+      title,
+      status: section.name,
+      priority,
+      rank,
+      startAt: created.start_at?.toISOString() ?? null,
+      dueAt: created.due_at?.toISOString() ?? null,
+    };
   }
 
   /**

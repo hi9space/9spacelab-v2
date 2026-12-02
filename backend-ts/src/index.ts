@@ -15,4 +15,6 @@ export * from './outbox/types.js';
 export * from './outbox/project-event-resolver.js';
 export * from './outbox/outbox-dispatcher.service.js';
 export * from './realtime/realtime-hub.js';
+export * from './plans/plan.service.js';
+export * from './spaces/space.service.js';
 export * from './http/app.js';

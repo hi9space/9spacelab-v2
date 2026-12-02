@@ -11,7 +11,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:unit": "SKIP_EMBEDDED_PG=1 vitest run tests/lexorank.unit.test.ts tests/kahn-logic.unit.test.ts tests/auth.unit.test.ts",
-    "test:integration": "vitest run tests/ordering.integration.test.ts tests/dependencies.integration.test.ts tests/http-api.integration.test.ts tests/crud-sections-tasks.integration.test.ts tests/outbox-worker.integration.test.ts tests/realtime-ws-sse.integration.test.ts",
+    "test:integration": "vitest run tests/ordering.integration.test.ts tests/dependencies.integration.test.ts tests/http-api.integration.test.ts tests/crud-sections-tasks.integration.test.ts tests/outbox-worker.integration.test.ts tests/realtime-ws-sse.integration.test.ts tests/plans-spaces.integration.test.ts",
     "etl:run": "node scripts/etl/run-mysql-to-pg.mjs",
     "etl:dryrun": "node scripts/etl/dryrun-local.mjs",
     "etl:verify": "node scripts/etl/02-verify-parity.mjs",
