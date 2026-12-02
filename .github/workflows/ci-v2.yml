@@ -1,0 +1,28 @@
+name: V2 Typecheck & Build CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Install backend-ts & verify
+        working-directory: backend-ts
+        run: |
+          npm ci
+          npm run typecheck
+          npm run build
+          npm run test:unit
+      - name: Install frontend & verify
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run typecheck
+          npm run build

@@ -1,0 +1,103 @@
+# =============================================================================
+# 9spacelab Strangler Fig Nginx Template (V2 TS + Next.js + Laravel Legacy)
+# Tham chiếu: /etc/nginx/sites-enabled/9space-agency (VPS 14.225.224.242)
+# Lưu ý: Tách rõ /api/v2/koc/ cho Laravel để không trùng prefix Work Graph V2.
+# =============================================================================
+
+map $http_upgrade $connection_upgrade {
+    default upgrade;
+    ''      close;
+}
+
+upstream ninespace_ts_api {
+    server 127.0.0.1:4000;
+    keepalive 32;
+}
+
+upstream ninespace_next_web {
+    server 127.0.0.1:3000;
+    keepalive 16;
+}
+
+server {
+    listen 80;
+    listen 443 ssl http2;
+    server_name 9space.xyz www.9space.xyz;
+
+    ssl_certificate     /etc/nginx/ssl/9space.xyz.crt;
+    ssl_certificate_key /etc/nginx/ssl/9space.xyz.key;
+
+    client_max_body_size 520M;
+
+    # 1. Media hardlink / static hiện hữu (Laravel storage/app + public/uploads)
+    root /var/www/9spacelab/public;
+    index index.php index.html;
+
+    # 2. Bảo vệ nguyên vẹn route Laravel KOC V2 (/api/v2/koc/*)
+    location ^~ /api/v2/koc/ {
+        try_files $uri $uri/ /index.php?$query_string;
+    }
+
+    # 3. Realtime WebSocket Gateway -> Fastify TS (:4000)
+    location = /api/v2/ws {
+        proxy_pass http://ninespace_ts_api;
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection $connection_upgrade;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_read_timeout 3600s;
+        proxy_send_timeout 3600s;
+    }
+
+    # 4. Realtime SSE Stream -> Fastify TS (:4000) (tắt buffering bắt buộc)
+    location = /api/v2/events/stream {
+        proxy_pass http://ninespace_ts_api;
+        proxy_http_version 1.1;
+        proxy_set_header Connection '';
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_buffering off;
+        proxy_cache off;
+        chunked_transfer_encoding on;
+        proxy_read_timeout 3600s;
+    }
+
+    # 5. REST API V2 (Auth Bridge, Projects Board, Lexorank Ordering, DAG Dependencies)
+    location ~ ^/api/v2/(auth|projects|tasks)(/|$) {
+        proxy_pass http://ninespace_ts_api;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+
+    # 6. Giao diện Next.js Work Graph V2 (/work, /login, /_next) -> (:3000)
+    location ~ ^/(work|login|_next)(/|$) {
+        proxy_pass http://ninespace_next_web;
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection $connection_upgrade;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+
+    # 7. Toàn bộ route Laravel hiện hữu (CRM, Affiliate, AI, Blade Dashboard cũ)
+    location / {
+        try_files $uri $uri/ /index.php?$query_string;
+    }
+
+    location ~ \.php$ {
+        fastcgi_pass unix:/run/php/php8.4-fpm.sock;
+        fastcgi_param SCRIPT_FILENAME $realpath_root$fastcgi_script_name;
+        include fastcgi_params;
+        fastcgi_read_timeout 300;
+    }
+}

@@ -1,0 +1,16 @@
+# Dependencies & Build outputs
+node_modules/
+.next/
+out/
+dist/
+
+# Environment files
+.env
+.env.*
+!.env.example
+
+# Misc
+*.tsbuildinfo
+*.log
+.DS_Store
+next-env.d.ts

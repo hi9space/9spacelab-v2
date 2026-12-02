@@ -1,0 +1,40 @@
+/*
+ * Template cấu hình pgloader: MySQL (snapshot `laravel` từ VPS) -> PostgreSQL (`ninespace_v2`)
+ * Thay thế <MYSQL_USER>, <MYSQL_PASS>, <MYSQL_HOST>, <MYSQL_DB>, <PG_USER>, <PG_PASS>, <PG_HOST>, <PG_DB>
+ * trước khi chạy `pgloader pgloader.load`.
+ */
+LOAD DATABASE
+  FROM mysql://<MYSQL_USER>:<MYSQL_PASS>@<MYSQL_HOST>:3306/<MYSQL_DB>
+  INTO postgresql://<PG_USER>:<PG_PASS>@<PG_HOST>:5432/<PG_DB>
+
+  WITH
+    include drop,
+    create tables,
+    create indexes,
+    reset sequences,
+    foreign keys,
+    workers = 4,
+    concurrency = 1,
+    prefetch rows = 1000,
+    batch rows = 1000,
+    batch size = 8MB
+
+  -- Bỏ qua payload rác 738MB của failed_jobs và các bảng tạm runtime
+  EXCLUDING TABLE NAMES MATCHING
+    'failed_jobs', 'jobs', 'job_batches', 'sessions', 'cache', 'cache_locks'
+
+  CAST
+    type tinyint when (= precision 1) to boolean using tinyint-to-boolean,
+    type enum to varchar drop typemod,
+    type json to jsonb,
+    type longtext to text,
+    type mediumtext to text,
+    type datetime when default "0000-00-00 00:00:00" to timestamptz drop default using zero-dates-to-null,
+    type timestamp when default "0000-00-00 00:00:00" to timestamptz drop default using zero-dates-to-null,
+    type date when default "0000-00-00" to date drop default using zero-dates-to-null
+
+  BEFORE LOAD DO
+    $$ CREATE EXTENSION IF NOT EXISTS unaccent; $$,
+    $$ CREATE EXTENSION IF NOT EXISTS pg_trgm; $$,
+    $$ CREATE EXTENSION IF NOT EXISTS citext; $$,
+    $$ CREATE EXTENSION IF NOT EXISTS pgcrypto; $$;
