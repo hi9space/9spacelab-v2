@@ -1,3 +1,4 @@
+import 'dotenv/config';
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -418,7 +419,7 @@ export async function runMysqlToPgMigration(options = {}) {
   }
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   runMysqlToPgMigration()
     .then((stats) => {
       console.log('[ETL] Hoàn tất:', stats);

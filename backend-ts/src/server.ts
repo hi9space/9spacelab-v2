@@ -1,3 +1,4 @@
+import 'dotenv/config';
 import type { AuthConfig } from './auth/types.js';
 import { createPgPool } from './db/pool.js';
 import { buildHttpApp } from './http/app.js';

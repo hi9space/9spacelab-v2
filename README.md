@@ -39,9 +39,34 @@ git remote add origin https://github.com/<ORG_OR_USER>/9spacelab-v2.git
 git push -u origin main
 ```
 
+### Cách 2 — Đóng gói sang nhánh `v2-workgraph` của `hi9space/project` (đang sử dụng)
+```zsh
+bash backend-ts/scripts/prepare-v2-repo.sh ~/9spacelab-v2-repo
+cd ~/9spacelab-v2-repo
+git add .
+git commit -m "feat: sync V2 updates"
+git push -u origin main:v2-workgraph
+```
+
 ---
 
-## 3. Khởi chạy Production bằng PM2 (Sau khi clone lên VPS ở Phase 2)
+## 3. Triển khai Phase 2 (Staging Green song song trên VPS `14.225.224.242` — KHÔNG cắt traffic Nginx)
+
+Trên VPS `root@14.225.224.242`, script [phase2-staging-setup.sh](backend-ts/scripts/vps/phase2-staging-setup.sh) tự động tạo Swap 2GB, tạo DB mới `ninespace_v2`, clone nhánh `v2-workgraph` vào `/var/www/9spacelab-v2`, chạy ETL Read-Only từ MySQL sang PostgreSQL, build và bật PM2 trên `127.0.0.1:4000` & `127.0.0.1:3000`:
+
+```bash
+bash <(curl -fsSL https://raw.githubusercontent.com/hi9space/project/v2-workgraph/backend-ts/scripts/vps/phase2-staging-setup.sh)
+```
+*(Hoặc nếu repo là Private: clone trước nhánh `v2-workgraph` vào `/var/www/9spacelab-v2` rồi chạy `bash /var/www/9spacelab-v2/backend-ts/scripts/vps/phase2-staging-setup.sh`).*
+
+Sau khi hoàn tất, mở SSH Tunnel tại máy Mac để test trực tiếp Staging trên trình duyệt (`http://127.0.0.1:3000/login`):
+```zsh
+ssh -N -L 3000:127.0.0.1:3000 -L 4000:127.0.0.1:4000 root@14.225.224.242
+```
+
+---
+
+## 4. Khởi chạy Production bằng PM2 (Phase 3 Cutover)
 
 ```bash
 # Kiểm tra/Build

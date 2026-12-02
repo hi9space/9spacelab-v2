@@ -1,3 +1,6 @@
+import 'dotenv/config';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import mysql from 'mysql2/promise';
 import { Client as PgClient } from 'pg';
 
@@ -161,7 +164,7 @@ export async function verifyParity(options = {}) {
   }
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   verifyParity()
     .then((failures) => {
       if (failures > 0) process.exit(1);
